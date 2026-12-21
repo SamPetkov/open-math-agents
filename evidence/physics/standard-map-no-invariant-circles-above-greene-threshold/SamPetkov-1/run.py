@@ -1977,14 +1977,19 @@ def main():
     total += certify_f64_tm2_bfs(*s2_sh, k_ref, max_iter=2500, label="TM2-shoulders")
 
     seen = 0; total_s3_steps = 0; s3_max_k = 0
-    for b in range(TREE_N_BUCKETS):
-        mask = (bid == b)
+    # Group adjacent runtime classes. Every original bucket must still be
+    # nonempty. The disjoint union is taken before the propagation kernel,
+    # whose arithmetic, guards and per-leaf retirement rules are unchanged.
+    for i in range(TREE_N_BUCKETS):
+        check(bool(np.any(bid == i)), f"non-empty bucket {i}")
+    for b in range(0, TREE_N_BUCKETS, 2):
+        mask = (bid == b) | (bid == b + 1)
         cnt = int(np.count_nonzero(mask))
         check(cnt > 0, f"non-empty bucket {b}")
         seen += cnt
         nb, b_steps, b_max_k = certify_stage3_bucket(
             lkl[mask], lkh[mask], lpl[mask], lph[mask], k_ref,
-            max_iter=115000, sc_stride=24, sc_min_step=0, scalar_thresh=6, label=f"S3-b{b}",
+            max_iter=115000, sc_stride=24, sc_min_step=0, scalar_thresh=6, label=f"S3-pair{b//2}",
         )
         check(nb == cnt, f"bucket {b} depth-0 certification")
         total += nb; total_s3_steps += b_steps

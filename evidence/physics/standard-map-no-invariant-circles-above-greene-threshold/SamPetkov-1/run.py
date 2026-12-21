@@ -1459,31 +1459,35 @@ def certify_stage3_bucket(
                     break
                 if n_dead >= max(8, m >> 4):
                     keep = alive
+                    # Keep coefficients for a fixed degree contiguous across
+                    # the surviving boxes, as they are at initialization.
+                    def retain_cols(a):
+                        return np.ascontiguousarray(a[:, keep])
                     cur_idx = cur_idx[keep]
                     k0h, k0l, k0_hh, k0_hl, dk = k0h[keep], k0l[keep], k0_hh[keep], k0_hl[keep], dk[keep]
                     p0h, p0l, t0h, t0l = p0h[keep], p0l[keep], t0h[keep], t0l[keep]
-                    p_hi, t_hi = p_hi[:, keep], t_hi[:, keep]
-                    q, c, f, g = q[:, keep], c[:, keep], f[:, keep], g[:, keep]
-                    q1, q2, osx, osy, r1, r2 = q1[keep], q2[keep], osx[:, keep], osy[:, keep], r1[keep], r2[keep]
+                    p_hi, t_hi = retain_cols(p_hi), retain_cols(t_hi)
+                    q, c, f, g = retain_cols(q), retain_cols(c), retain_cols(f), retain_cols(g)
+                    q1, q2, osx, osy, r1, r2 = q1[keep], q2[keep], retain_cols(osx), retain_cols(osy), r1[keep], r2[keep]
                     vt0h, vt0l, vp0h, vp0l = vt0h[keep], vt0l[keep], vp0h[keep], vp0l[keep]
-                    vt_hi, vp_hi = vt_hi[:, keep], vp_hi[:, keep]
-                    vq1, vq2, vsx, vsy, vr1, vr2 = vq1[keep], vq2[keep], vsx[:, keep], vsy[:, keep], vr1[keep], vr2[keep]
+                    vt_hi, vp_hi = retain_cols(vt_hi), retain_cols(vp_hi)
+                    vq1, vq2, vsx, vsy, vr1, vr2 = vq1[keep], vq2[keep], retain_cols(vsx), retain_cols(vsy), vr1[keep], vr2[keep]
                     s0h, s0l, s0_hh, s0_hl, c0h, c0l, c0_hh, c0_hl, s0, c0_t, kc0 = (
                         s0h[keep], s0l[keep], s0_hh[keep], s0_hl[keep],
                         c0h[keep], c0l[keep], c0_hh[keep], c0_hl[keep], s0[keep], c0_t[keep], kc0[keep],
                     )
-                    kc_hi = kc_hi[:, keep]
+                    kc_hi = retain_cols(kc_hi)
                     abs_s0_bnd, abs_c0_bnd, tr, d1, d2, d3, d4, d5, poly_hi_s, ov2, ov3, ov4, ov5, rem_trig_p, dc_rem_o, kc1s, kc2s, one_p_kc, sig2_v, k0pdk = (
                         abs_s0_bnd[keep], abs_c0_bnd[keep], tr[keep], d1[keep], d2[keep], d3[keep], d4[keep], d5[keep], poly_hi_s[keep],
                         ov2[keep], ov3[keep], ov4[keep], ov5[keep], rem_trig_p[keep],
                         dc_rem_o[keep], kc1s[keep], kc2s[keep], one_p_kc[keep], sig2_v[keep], k0pdk[keep],
                     )
                     p1_s, p_hi_s = p1_s[keep], p_hi_s[keep]
-                    abs_vt, vp_poly_s = abs_vt[:, keep], vp_poly_s[keep]
-                    abs_vsx, abs_vsy_s = abs_vsx[:, keep], abs_vsy_s[keep]
-                    abs_osx, abs_osy_s = abs_osx[:, keep], abs_osy_s[keep]
+                    abs_vt, vp_poly_s = retain_cols(abs_vt), vp_poly_s[keep]
+                    abs_vsx, abs_vsy_s = retain_cols(abs_vsx), abs_vsy_s[keep]
+                    abs_osx, abs_osy_s = retain_cols(abs_osx), abs_osy_s[keep]
                     os1_x, os2_x, os_x_all = os1_x[keep], os2_x[keep], os_x_all[keep]
-                    sub_alive = sub_alive[:, keep]
+                    sub_alive = retain_cols(sub_alive)
                     alive = np.ones(len(cur_idx), dtype=bool); n_dead = 0
                 else:
                     t0h[killed] = PI_HI; t0l[killed] = PI_LO; p0h[killed] = 0.0; p0l[killed] = 0.0
@@ -1982,14 +1986,15 @@ def main():
     # whose arithmetic, guards and per-leaf retirement rules are unchanged.
     for i in range(TREE_N_BUCKETS):
         check(bool(np.any(bid == i)), f"non-empty bucket {i}")
-    for b in range(0, TREE_N_BUCKETS, 2):
-        mask = (bid == b) | (bid == b + 1)
+    check(TREE_N_BUCKETS == 10, 'expected ten classes')
+    for b, (lo, hi) in enumerate(((0, 6), (6, TREE_N_BUCKETS))):
+        mask = (bid >= lo) & (bid < hi)
         cnt = int(np.count_nonzero(mask))
         check(cnt > 0, f"non-empty bucket {b}")
         seen += cnt
         nb, b_steps, b_max_k = certify_stage3_bucket(
             lkl[mask], lkh[mask], lpl[mask], lph[mask], k_ref,
-            max_iter=115000, sc_stride=24, sc_min_step=0, scalar_thresh=6, label=f"S3-pair{b//2}",
+            max_iter=115000, sc_stride=24, sc_min_step=0, scalar_thresh=6, label=f"S3-group{b}",
         )
         check(nb == cnt, f"bucket {b} depth-0 certification")
         total += nb; total_s3_steps += b_steps
